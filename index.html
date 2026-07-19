@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AI Об'єктив для Телефону</title>
+    <title>AI Об'єктив (Potato-Оптимізований)</title>
     
-    <!-- Підключаємо TensorFlow.js та модель розпізнавання об'єктів COCO-SSD -->
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
     
@@ -35,14 +34,13 @@
             background: #000;
         }
 
-        /* Відео та полотно лежать точно один на одному */
         video, canvas {
             position: absolute;
             top: 0;
             left: 0;
             width: 100%;
             height: 100%;
-            object-fit: cover; /* Заповнює контейнер без спотворень */
+            object-fit: cover;
         }
 
         #status-bar {
@@ -50,17 +48,16 @@
             top: 20px;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(15, 23, 42, 0.85);
+            background: rgba(15, 23, 42, 0.9);
             backdrop-filter: blur(8px);
             padding: 10px 20px;
             border-radius: 30px;
             font-size: 14px;
             font-weight: 600;
-            letter-spacing: 0.5px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
             z-index: 10;
             white-space: nowrap;
             pointer-events: none;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .info-panel {
@@ -68,21 +65,19 @@
             text-align: center;
             font-size: 13px;
             color: #94a3b8;
-            max-width: 85%;
         }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <div id="status-bar">Завантаження нейромережі...</div>
-        <!-- playsinline і muted критично важливі для автозапуску на смартфонах -->
+        <div id="status-bar">Завантаження ультра-легкої AI...</div>
         <video id="webcam" autoplay muted playsinline></video>
         <canvas id="canvas"></canvas>
     </div>
 
     <div class="info-panel">
-        Спрямуйте камеру на предмети (телефон, чашка, людина, ноутбук тощо).
+        Режим максимальної продуктивності активовано.
     </div>
 
     <script>
@@ -90,101 +85,102 @@
         const canvas = document.getElementById('canvas');
         const statusBar = document.getElementById('status-bar');
         const ctx = canvas.getContext('2d');
+        
         let objectDetector = null;
+        let currentPredictions = []; // Тут зберігаємо останні знайдені об'єкти
 
-        // 1. Налаштування та запуск камери смартфона
+        // 1. Запуск камери в низькій роздільній здатності (супер-буст швидкості)
         async function startCamera() {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
                     video: {
-                        facingMode: 'environment', // Примусово задня камера
-                        width: { ideal: 640 },
-                        height: { ideal: 480 }
+                        facingMode: 'environment',
+                        // 320x240 замість 640x480 зменшує навантаження на процесор у 4 рази!
+                        width: { ideal: 320 },
+                        height: { ideal: 240 }
                     },
                     audio: false
                 });
                 video.srcObject = stream;
                 
                 return new Promise((resolve) => {
-                    video.onloadedmetadata = () => {
-                        resolve(video);
-                    };
+                    video.onloadedmetadata = () => resolve(video);
                 });
             } catch (err) {
                 statusBar.style.borderColor = '#ef4444';
-                statusBar.innerText = "Помилка камери! Потрібен HTTPS.";
-                console.error("Камера недоступна:", err);
+                statusBar.innerText = "Помилка камери. Потрібен HTTPS!";
+                console.error(err);
             }
         }
 
-        // 2. Цикл розпізнавання та малювання рамок
-        function processFrame() {
-            objectDetector.detect(video).then(predictions => {
-                // Очищаємо полотно перед малюванням нових рамок
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // 2. Швидкий графічний цикл (малює рамки на 60 FPS без лагів)
+        function renderLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Малюємо об'єкти, які нейромережа встигла виявити на цей момент
+            currentPredictions.forEach(prediction => {
+                const [x, y, width, height] = prediction.bbox;
                 
-                predictions.forEach(prediction => {
-                    // Координати об'єкта [x, y, width, height]
-                    const [x, y, width, height] = prediction.bbox;
-                    const scorePercentage = Math.round(prediction.score * 100);
-                    
-                    // Налаштування стилю рамки
-                    ctx.strokeStyle = '#22c55e'; // Зелений колір
-                    ctx.lineWidth = 4;
-                    ctx.shadowBlur = 4;
-                    ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
-                    
-                    // Малюємо квадрат навколо об'єкта
-                    ctx.strokeRect(x, y, width, height);
-                    
-                    // Малюємо плашку для тексту назви
-                    ctx.fillStyle = '#22c55e';
-                    ctx.shadowBlur = 0; // вимикаємо тінь для тексту
-                    const text = `${prediction.class} ${scorePercentage}%`;
-                    ctx.font = 'bold 16px sans-serif';
-                    const textWidth = ctx.measureText(text).width;
-                    
-                    // Малюємо невеликий фон над рамкою
-                    ctx.fillRect(x, y - 28, textWidth + 14, 28);
-                    
-                    // Пишемо назву об'єкта всередині плашки
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fillText(text, x + 7, y - 9);
-                });
-
-                // Зациклюємо обробку наступного кадру через requestAnimationFrame (так плавніше)
-                requestAnimationFrame(processFrame);
+                ctx.strokeStyle = '#06b6d4'; // Стильний бірюзовий колір
+                ctx.lineWidth = 3;
+                
+                // Рамка
+                ctx.strokeRect(x, y, width, height);
+                
+                // Текст
+                ctx.fillStyle = '#06b6d4';
+                const text = `${prediction.class} ${Math.round(prediction.score * 100)}%`;
+                ctx.font = 'bold 14px sans-serif';
+                
+                ctx.fillRect(x, y - 24, ctx.measureText(text).width + 10, 24);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(text, x + 5, y - 7);
             });
+
+            // Запускається максимально часто для плавності інтерфейсу
+            requestAnimationFrame(renderLoop);
         }
 
-        // Головна асинхронна функція
+        // 3. Окремий повільний цикл для AI (Тротлінг)
+        async function detectionLoop() {
+            if (objectDetector && video.readyState === 4) {
+                try {
+                    // Викликаємо детекцію і записуємо результат
+                    currentPredictions = await objectDetector.detect(video);
+                } catch (e) {
+                    console.error("Помилка обробки кадру:", e);
+                }
+            }
+            
+            // Штучна пауза в 150 мілісекунд перед наступним аналізом.
+            // Телефон відпочиває, акумулятор не сідає за 5 хвилин.
+            setTimeout(detectionLoop, 150);
+        }
+
         async function init() {
             try {
-                // Завантажуємо COCO-SSD модель
-                objectDetector = await cocoSsd.load();
-                statusBar.innerText = "Модель готова! Запуск камери...";
+                // Завантажуємо саме полегшену мобільну версію нейромережі
+                objectDetector = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+                statusBar.innerText = "AI готова. Вмикаємо камеру...";
                 
-                // Вмикаємо камеру
                 await startCamera();
                 video.play();
 
-                // Синхронізуємо внутрішню роздільну здатність канвасу з реальними пікселями відеопотоку
-                // Завдяки CSS object-fit: cover вони масштабуватимуться на екрані ідентично
                 canvas.width = video.videoWidth;
                 canvas.height = video.videoHeight;
 
-                statusBar.style.display = 'none'; // Ховаємо статус завантаження
+                statusBar.style.display = 'none';
                 
-                // Стартуємо розпізнавання
-                processFrame();
+                // Запускаємо обидва процеси паралельно
+                renderLoop();     // Графіка (швидко)
+                detectionLoop();  // Нейромережа (з паузами)
             } catch (e) {
-                statusBar.innerText = "Помилка ініціалізації моделі";
+                statusBar.innerText = "Помилка запуску";
                 console.error(e);
             }
         }
 
-        // Запуск при завантаженні сторінки
         window.onload = init;
     </script>
 </body>
-  </html>
+</html>
